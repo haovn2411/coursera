@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum VideoStatus {
+  PENDING
+  READY
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  courses      Course[]
+}
+
+model Course {
+  id          String       @id @default(uuid()) @db.Uuid
+  title       String
+  description String       @default("")
+  status      CourseStatus @default(DRAFT)
+  ownerId     String       @db.Uuid
+  owner       User         @relation(fields: [ownerId], references: [id])
+  videos      Video[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Video {
+  id          String      @id @default(uuid()) @db.Uuid
+  courseId    String      @db.Uuid
+  course      Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title       String
+  position    Int
+  objectKey   String      @unique
+  contentType String
+  sizeBytes   BigInt
+  status      VideoStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+  @@unique([courseId, position])
+  @@index([status, createdAt])
+}
+
+model StorageDeletionJob {
+  id            String   @id @default(uuid()) @db.Uuid
+  objectKey     String   @unique
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  leaseUntil    DateTime?
+  leaseToken    String?
+  createdAt     DateTime @default(now())
+  @@index([nextAttemptAt, leaseUntil])
+}

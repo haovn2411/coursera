@@ -1,0 +1,5 @@
+# Persist filer metadata alongside master metadata and volume data under /data.
+# The entire /data directory must be backed up together, not just the volumes.
+[leveldb2]
+enabled = true
+dir = "/data/filerldb2"

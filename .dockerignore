@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.log
+.git
+.superpowers
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+playwright-report
+test-results
+data
+**/*.tsbuildinfo
