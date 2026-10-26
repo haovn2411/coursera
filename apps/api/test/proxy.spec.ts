@@ -16,24 +16,43 @@ describe('explicit frontend proxy trust', () => {
     if (trusted === undefined) delete process.env.TRUSTED_PROXY_IPS;
     else process.env.TRUSTED_PROXY_IPS = trusted;
     const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(AuthService).useValue({ login: async () => ({ accessToken: 'test-only', user: { id: 'test-user' } }) }).compile();
+      .overrideProvider(AuthService)
+      .useValue({ login: async () => ({ accessToken: 'test-only', user: { id: 'test-user' } }) })
+      .compile();
     app = configureApp(module.createNestApplication({ bodyParser: false }));
     await app.listen(0, '127.0.0.1');
   }
   function login(forwarded: string, localAddress = '127.0.0.1'): Promise<number> {
     const { port } = app.getHttpServer().address() as AddressInfo;
     return new Promise((resolve, reject) => {
-      const req = request({ hostname: '127.0.0.1', port, localAddress, path: '/api/auth/login', method: 'POST', headers: {
-        origin: process.env.APP_ORIGIN!, 'content-type': 'application/json', 'x-forwarded-for': forwarded,
-      } }, response => { response.resume(); response.on('end', () => resolve(response.statusCode!)); });
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          localAddress,
+          path: '/api/auth/login',
+          method: 'POST',
+          headers: {
+            origin: process.env.APP_ORIGIN!,
+            'content-type': 'application/json',
+            'x-forwarded-for': forwarded,
+          },
+        },
+        (response) => {
+          response.resume();
+          response.on('end', () => resolve(response.statusCode!));
+        },
+      );
       req.on('error', reject);
       req.end(JSON.stringify({ email: 'person@example.test', password: 'test-password-123' }));
     });
   }
   afterEach(async () => {
     await app?.close();
-    if (originalLimit === undefined) delete process.env.AUTH_RATE_LIMIT; else process.env.AUTH_RATE_LIMIT = originalLimit;
-    if (originalProxy === undefined) delete process.env.TRUSTED_PROXY_IPS; else process.env.TRUSTED_PROXY_IPS = originalProxy;
+    if (originalLimit === undefined) delete process.env.AUTH_RATE_LIMIT;
+    else process.env.AUTH_RATE_LIMIT = originalLimit;
+    if (originalProxy === undefined) delete process.env.TRUSTED_PROXY_IPS;
+    else process.env.TRUSTED_PROXY_IPS = originalProxy;
   });
   it('gives distinct client addresses separate limits behind the explicitly trusted frontend', async () => {
     await start('127.0.0.1');

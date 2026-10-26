@@ -14,14 +14,19 @@ const { default: next } = await import('next');
 let handleRequest;
 const server = createIngressServer((req, res) => handleRequest(req, res));
 const app = next({
-  dev, hostname, port, httpServer: server,
+  dev,
+  hostname,
+  port,
+  httpServer: server,
   dir: fileURLToPath(new URL('.', import.meta.url)),
 });
 const stop = createShutdown(server, () => app.close());
 await app.prepare();
 handleRequest = app.getRequestHandler();
 server.listen(port, hostname, () => {
-  console.log(`Open Courses ${dev ? 'development' : 'production'} listening on ${hostname}:${port}`);
+  console.log(
+    `Open Courses ${dev ? 'development' : 'production'} listening on ${hostname}:${port}`,
+  );
 });
 
 let closing = false;

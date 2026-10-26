@@ -6,7 +6,14 @@ import { DashboardService } from './dashboard.service';
 @Controller('dashboard')
 @UseGuards(JwtGuard)
 export class DashboardController {
-  constructor(private readonly dashboard: DashboardService, private readonly courses: CoursesService) {}
-  @Get() summary(@Req() request: ActorRequest) { return this.dashboard.summary(request.user!.id); }
-  @Get('courses') list(@Req() request: ActorRequest, @Query() input: ListDto) { return this.courses.list(input, request.user!.id); }
+  constructor(
+    private readonly dashboard: DashboardService,
+    private readonly courses: CoursesService,
+  ) {}
+  @Get() summary(@Req() request: ActorRequest) {
+    return this.dashboard.summary(request.user!.id);
+  }
+  @Get('courses') list(@Req() request: ActorRequest, @Query() input: ListDto) {
+    return this.courses.list(input, request.user!.id);
+  }
 }

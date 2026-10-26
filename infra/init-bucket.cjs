@@ -3,7 +3,10 @@
 // One-shot LOCAL MinIO setup, using the API workspace's installed SDK.
 // MinIO CORS is configured at server level in Compose, not via bucket APIs.
 const {
-  S3Client, HeadBucketCommand, CreateBucketCommand, DeleteBucketPolicyCommand,
+  S3Client,
+  HeadBucketCommand,
+  CreateBucketCommand,
+  DeleteBucketPolicyCommand,
 } = require('@aws-sdk/client-s3');
 
 function required(name) {
@@ -67,23 +70,37 @@ async function main() {
       if (error.name !== 'NoSuchBucketPolicy') throw error;
     }
     const anonymous = await fetch(`${endpoint.replace(/\/$/, '')}/${encodeURIComponent(Bucket)}`, {
-      method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(5000),
+      method: 'HEAD',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
     });
     if (anonymous.status !== 403) {
-      throw new Error(`Expected anonymous bucket access to be denied (403), received ${anonymous.status}`);
+      throw new Error(
+        `Expected anonymous bucket access to be denied (403), received ${anonymous.status}`,
+      );
     }
     const preflight = await fetch(`${endpoint.replace(/\/$/, '')}/${encodeURIComponent(Bucket)}`, {
-      method: 'OPTIONS', redirect: 'error', signal: AbortSignal.timeout(5000),
+      method: 'OPTIONS',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
       headers: {
         Origin: origin,
         'Access-Control-Request-Method': 'POST',
         'Access-Control-Request-Headers': 'content-type',
       },
     });
-    const methods = (preflight.headers.get('access-control-allow-methods') || '').split(',').map(value => value.trim().toUpperCase());
-    const headers = (preflight.headers.get('access-control-allow-headers') || '').split(',').map(value => value.trim().toLowerCase());
-    if (!preflight.ok || preflight.headers.get('access-control-allow-origin') !== origin ||
-        !methods.includes('POST') || (!headers.includes('content-type') && !headers.includes('*'))) {
+    const methods = (preflight.headers.get('access-control-allow-methods') || '')
+      .split(',')
+      .map((value) => value.trim().toUpperCase());
+    const headers = (preflight.headers.get('access-control-allow-headers') || '')
+      .split(',')
+      .map((value) => value.trim().toLowerCase());
+    if (
+      !preflight.ok ||
+      preflight.headers.get('access-control-allow-origin') !== origin ||
+      !methods.includes('POST') ||
+      (!headers.includes('content-type') && !headers.includes('*'))
+    ) {
       throw new Error('MinIO CORS must allow APP_ORIGIN and browser POST with Content-Type');
     }
     console.log(`Private bucket ${Bucket} configured; browser origin: ${origin}`);

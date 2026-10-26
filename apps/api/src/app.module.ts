@@ -19,10 +19,35 @@ import { StorageCleanupService } from './jobs/storage-cleanup.service';
 
 @Module({
   imports: [
-    JwtModule.registerAsync({ useFactory: () => ({ secret: process.env.JWT_SECRET, signOptions: { expiresIn: '15m', algorithm: 'HS256' } }) }),
-    ThrottlerModule.forRootAsync({ useFactory: () => [{ ttl: 60_000, limit: Number(process.env.AUTH_RATE_LIMIT ?? 10) }] }),
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: process.env.JWT_SECRET,
+        signOptions: { expiresIn: '15m', algorithm: 'HS256' },
+      }),
+    }),
+    ThrottlerModule.forRootAsync({
+      useFactory: () => [{ ttl: 60_000, limit: Number(process.env.AUTH_RATE_LIMIT ?? 10) }],
+    }),
   ],
-  providers: [PrismaService, AuthService, PasswordService, JwtGuard, OptionalJwtGuard, CoursesService, DashboardService, StorageService, VideosService, StorageCleanupService, { provide: APP_GUARD, useClass: OriginGuard }],
-  controllers: [HealthController, AuthController, CoursesController, DashboardController, VideosController],
+  providers: [
+    PrismaService,
+    AuthService,
+    PasswordService,
+    JwtGuard,
+    OptionalJwtGuard,
+    CoursesService,
+    DashboardService,
+    StorageService,
+    VideosService,
+    StorageCleanupService,
+    { provide: APP_GUARD, useClass: OriginGuard },
+  ],
+  controllers: [
+    HealthController,
+    AuthController,
+    CoursesController,
+    DashboardController,
+    VideosController,
+  ],
 })
 export class AppModule {}

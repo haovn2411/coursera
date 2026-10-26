@@ -2,7 +2,10 @@
   "name": "open-courses",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["apps/api", "apps/web"],
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
   "scripts": {
     "dev:api": "npm run dev -w apps/api",
     "dev:web": "npm run dev -w apps/web",
@@ -13,10 +16,21 @@
     "test:infra": "node --test scripts/compose-config.test.cjs scripts/init-bucket.test.cjs scripts/playwright-config.test.cjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
+    "format": "prettier --write \"**/*.{ts,tsx,mts,js,jsx,mjs,cjs,json,css,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mts,js,jsx,mjs,cjs,json,css,yml,yaml}\"",
     "build": "npm run build --workspaces --if-present",
     "db:generate": "npm run db:generate -w apps/api",
     "db:migrate": "npm run db:migrate -w apps/api"
   },
-  "overrides": {"multer": "2.5.0", "js-yaml": "5.5.0", "effect": "3.22.4", "deepmerge-ts": "8.0.2"},
-  "devDependencies": {"@playwright/test": "^1.56.1", "typescript": "~5.9.3"}
+  "overrides": {
+    "multer": "2.5.0",
+    "js-yaml": "5.5.0",
+    "effect": "3.22.4",
+    "deepmerge-ts": "8.0.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "prettier": "3.9.10",
+    "typescript": "~5.9.3"
+  }
 }

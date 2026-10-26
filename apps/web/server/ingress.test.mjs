@@ -10,10 +10,15 @@ const servers = [];
 const sockets = new Set();
 afterEach(async () => {
   for (const socket of sockets) socket.destroy();
-  await Promise.all(servers.splice(0).map((server) => new Promise((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve());
-    server.closeAllConnections();
-  })));
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()));
+          server.closeAllConnections();
+        }),
+    ),
+  );
 });
 
 async function listen(handler) {
@@ -28,17 +33,40 @@ async function listen(handler) {
   return server;
 }
 
-function send(server, { localAddress = '127.0.0.2', method = 'GET', path = '/api/auth/me', headers = {}, chunks = [] } = {}) {
+function send(
+  server,
+  {
+    localAddress = '127.0.0.2',
+    method = 'GET',
+    path = '/api/auth/me',
+    headers = {},
+    chunks = [],
+  } = {},
+) {
   return new Promise((resolve, reject) => {
-    const outgoing = request({
-      host: '127.0.0.1', port: server.address().port, localAddress,
-      method, path, headers, agent: false,
-    }, (response) => {
-      const body = [];
-      response.on('data', (chunk) => body.push(chunk));
-      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(body).toString() }));
-      response.on('error', reject);
-    });
+    const outgoing = request(
+      {
+        host: '127.0.0.1',
+        port: server.address().port,
+        localAddress,
+        method,
+        path,
+        headers,
+        agent: false,
+      },
+      (response) => {
+        const body = [];
+        response.on('data', (chunk) => body.push(chunk));
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            body: Buffer.concat(body).toString(),
+          }),
+        );
+        response.on('error', reject);
+      },
+    );
     outgoing.on('error', reject);
     for (const chunk of chunks) outgoing.write(chunk);
     outgoing.end();
@@ -59,8 +87,11 @@ describe('socket-derived Next ingress', () => {
   it('overwrites forged forwarding metadata with each of two actual client sockets', async () => {
     const server = await listen((req, res) => res.end(JSON.stringify(req.headers)));
     const host = `localhost:${server.address().port}`;
-    const results = await Promise.all(['127.0.0.2', '127.0.0.3'].map((localAddress) =>
-      send(server, { localAddress, headers: { ...forged, Host: host } })));
+    const results = await Promise.all(
+      ['127.0.0.2', '127.0.0.3'].map((localAddress) =>
+        send(server, { localAddress, headers: { ...forged, Host: host } }),
+      ),
+    );
     for (const [index, response] of results.entries()) {
       const headers = JSON.parse(response.body);
       expect(headers['x-forwarded-for']).toBe(`127.0.0.${index + 2}`);
@@ -91,18 +122,31 @@ describe('socket-derived Next ingress', () => {
     });
     const body = '{"email":"người@example.test","password":"long password"}';
     const response = await send(server, {
-      method: 'POST', path: '/api/auth/login?returnTo=%2Fdashboard',
-      headers: { ...forged, Origin: 'http://localhost:3000', Cookie: 'session=old; preference=vi', 'Content-Type': 'application/json' },
+      method: 'POST',
+      path: '/api/auth/login?returnTo=%2Fdashboard',
+      headers: {
+        ...forged,
+        Origin: 'http://localhost:3000',
+        Cookie: 'session=old; preference=vi',
+        'Content-Type': 'application/json',
+      },
       chunks: [body.slice(0, 20), body.slice(20)],
     });
     expect(received).toMatchObject({
-      method: 'POST', url: '/api/auth/login?returnTo=%2Fdashboard', body,
-      headers: { origin: 'http://localhost:3000', cookie: 'session=old; preference=vi', 'content-type': 'application/json' },
+      method: 'POST',
+      url: '/api/auth/login?returnTo=%2Fdashboard',
+      body,
+      headers: {
+        origin: 'http://localhost:3000',
+        cookie: 'session=old; preference=vi',
+        'content-type': 'application/json',
+      },
     });
     expect(response).toEqual({
       status: 201,
       headers: expect.objectContaining({
-        'content-type': 'application/json', 'x-backend-response': 'unchanged',
+        'content-type': 'application/json',
+        'x-backend-response': 'unchanged',
         'set-cookie': ['session=opaque; HttpOnly; SameSite=Lax; Path=/', 'other=value; Path=/'],
       }),
       body: '{"id":"created-user"}',
@@ -116,13 +160,25 @@ describe('socket-derived Next ingress', () => {
     let received;
     server.on('upgrade', (req, socket, head) => {
       received = { headers: req.headers, head: head.toString() };
-      socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      socket.end(
+        'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+      );
     });
-    const client = connect({ host: '127.0.0.1', port: server.address().port, localAddress: '127.0.0.3' });
+    const client = connect({
+      host: '127.0.0.1',
+      port: server.address().port,
+      localAddress: '127.0.0.3',
+    });
     const closed = once(client, 'close');
     client.on('data', () => {});
     await once(client, 'connect');
-    client.write(`GET /_next/webpack-hmr HTTP/1.1\r\nHost: localhost:${server.address().port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n${Object.entries(forged).map(([key, value]) => `${key}: ${value}`).join('\r\n')}\r\n\r\nupgrade-head`);
+    client.write(
+      `GET /_next/webpack-hmr HTTP/1.1\r\nHost: localhost:${server.address().port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n${Object.entries(
+        forged,
+      )
+        .map(([key, value]) => `${key}: ${value}`)
+        .join('\r\n')}\r\n\r\nupgrade-head`,
+    );
     await closed;
     expect(received.headers['x-forwarded-for']).toBe('127.0.0.3');
     expect(received.headers['x-forwarded-proto']).toBe('http');
@@ -143,7 +199,9 @@ describe('socket-derived Next ingress', () => {
       client.once('end', () => resolve('closed'));
       client.setTimeout(250, () => resolve('unhandled'));
     });
-    client.write('GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    client.write(
+      'GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+    );
     const result = await outcome;
     client.destroy();
     expect(result).toBe('closed');
@@ -161,18 +219,24 @@ describe('socket-derived Next ingress', () => {
     });
     server.on('upgrade', (_req, socket) => {
       peer = socket;
-      socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      socket.write(
+        'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+      );
     });
     const client = connect({ host: '127.0.0.1', port: server.address().port });
     await once(client, 'connect');
     const accepted = once(client, 'data');
-    client.write('GET /_next/webpack-hmr HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    client.write(
+      'GET /_next/webpack-hmr HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n',
+    );
     await accepted;
     const closing = shutdown();
     let timer;
     const result = await Promise.race([
       closing.then(() => 'closed'),
-      new Promise((resolve) => { timer = setTimeout(() => resolve('deadlocked'), 250); }),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve('deadlocked'), 250);
+      }),
     ]);
     clearTimeout(timer);
     // Always release the baseline's deliberately hung peer before asserting RED.
@@ -188,7 +252,9 @@ describe('socket-derived Next ingress', () => {
 
   // Catches a correct helper being bypassed by npm or absent from the runtime image.
   it('uses the ingress launcher for both npm modes and ships it in the runtime image', async () => {
-    const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    const manifest = JSON.parse(
+      await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    );
     const docker = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
     expect(manifest.scripts.start).toBe('node server.mjs');
     expect(manifest.scripts.dev).toBe('node server.mjs --dev');

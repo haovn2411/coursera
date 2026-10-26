@@ -8,7 +8,9 @@ import { useResource } from '@/lib/use-resource';
 import { ErrorState, Loading } from './feedback';
 
 const CurrentUser = createContext<PublicUser | null>(null);
-export function useCurrentUser() { return useContext(CurrentUser); }
+export function useCurrentUser() {
+  return useContext(CurrentUser);
+}
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -16,9 +18,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useResource<PublicUser>('/auth/me', pathname);
   const unauthorized = auth.error instanceof ApiError && auth.error.status === 401;
   useEffect(() => {
-    if (unauthorized) router.replace(`/login?returnTo=${encodeURIComponent(safeReturnTo(pathname))}`);
+    if (unauthorized)
+      router.replace(`/login?returnTo=${encodeURIComponent(safeReturnTo(pathname))}`);
   }, [unauthorized, pathname, router]);
   if (auth.loading || unauthorized) return <Loading>Đang kiểm tra phiên đăng nhập…</Loading>;
   if (auth.error) return <ErrorState error={auth.error} retry={auth.reload} />;
-  return auth.data ? <CurrentUser.Provider value={auth.data}>{children}</CurrentUser.Provider> : null;
+  return auth.data ? (
+    <CurrentUser.Provider value={auth.data}>{children}</CurrentUser.Provider>
+  ) : null;
 }

@@ -4,7 +4,9 @@ import { PrismaService } from '../database/prisma.service';
 @Controller('health')
 export class HealthController {
   constructor(private readonly db: PrismaService) {}
-  @Get('live') live() { return { status: 'ok' }; }
+  @Get('live') live() {
+    return { status: 'ok' };
+  }
   @Get('ready') async ready() {
     try {
       const migrations = await this.db.$queryRaw<Array<{ migration_name: string }>>`
@@ -15,6 +17,8 @@ export class HealthController {
       await this.db.video.count();
       await this.db.storageDeletionJob.count();
       return { status: 'ok' };
-    } catch { throw new ServiceUnavailableException('Database not ready'); }
+    } catch {
+      throw new ServiceUnavailableException('Database not ready');
+    }
   }
 }

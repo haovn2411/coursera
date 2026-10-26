@@ -18,7 +18,7 @@ export function createShutdown(server, closeApp) {
   });
   return async () => {
     const stopped = new Promise((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
+      server.close((error) => (error ? reject(error) : resolve()));
     });
     // Start Next cleanup without waiting for HTTP close; upgrades otherwise
     // deadlock that callback. closeAllConnections alone excludes upgrades.

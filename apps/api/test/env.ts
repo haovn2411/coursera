@@ -1,4 +1,5 @@
-process.env.DATABASE_URL ??= 'postgresql://courses_test:test-only-password@localhost:55432/courses_test';
+process.env.DATABASE_URL ??=
+  'postgresql://courses_test:test-only-password@localhost:55432/courses_test';
 process.env.JWT_SECRET ??= 'test-only-jwt-secret-at-least-32-characters';
 process.env.APP_ORIGIN ??= 'http://localhost:3000';
 process.env.S3_ENDPOINT ??= 'http://localhost:59000';

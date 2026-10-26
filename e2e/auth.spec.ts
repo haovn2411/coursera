@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-test('registration, draft management, logout and login use the real API', async ({ page, browser }) => {
+test('registration, draft management, logout and login use the real API', async ({
+  page,
+  browser,
+}) => {
   const email = `${randomUUID()}@example.test`;
   const password = 'test-password-123';
   await page.goto('/register');
@@ -24,13 +27,15 @@ test('registration, draft management, logout and login use the real API', async 
   await expect(page.getByRole('status')).toContainText('Đã lưu thông tin');
   await page.reload();
   await expect(page.getByLabel('Tên khóa học')).toHaveValue(updatedTitle);
-  const cookie = (await page.context().cookies()).find(item => item.name === 'access_token');
+  const cookie = (await page.context().cookies()).find((item) => item.name === 'access_token');
   expect(cookie?.httpOnly).toBe(true);
   expect(cookie?.sameSite).toBe('Lax');
   await page.getByRole('button', { name: 'Xuất bản', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'ít nhất một video' })).toBeVisible();
   const guest = await browser.newContext();
-  expect((await guest.request.get(new URL(`/api/courses/${id}`, page.url()).href)).status()).toBe(404);
+  expect((await guest.request.get(new URL(`/api/courses/${id}`, page.url()).href)).status()).toBe(
+    404,
+  );
   await guest.close();
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);

@@ -12,7 +12,9 @@ describe('health HTTP boundaries', () => {
     app.setGlobalPrefix('api');
     await app.init();
   });
-  afterAll(async () => { await app.close(); });
+  afterAll(async () => {
+    await app.close();
+  });
   it('keeps liveness independent of external services', async () => {
     const response = await request(app.getHttpServer()).get('/api/health/live');
     expect(response.status).toBe(200);
@@ -30,8 +32,12 @@ describe('health HTTP boundaries', () => {
     const broken = isolated.createNestApplication();
     broken.setGlobalPrefix('api');
     await broken.init();
-    try { expect((await request(broken.getHttpServer()).get('/api/health/ready')).status).toBe(503); }
-    finally { process.env.DATABASE_URL = old; await broken.close(); }
+    try {
+      expect((await request(broken.getHttpServer()).get('/api/health/ready')).status).toBe(503);
+    } finally {
+      process.env.DATABASE_URL = old;
+      await broken.close();
+    }
   });
   it('rejects a reachable database with no migrated application tables', async () => {
     const db = new PrismaClient();
@@ -42,7 +48,12 @@ describe('health HTTP boundaries', () => {
     const broken = isolated.createNestApplication();
     broken.setGlobalPrefix('api');
     await broken.init();
-    try { expect((await request(broken.getHttpServer()).get('/api/health/ready')).status).toBe(503); }
-    finally { process.env.DATABASE_URL = old; await broken.close(); await db.$disconnect(); }
+    try {
+      expect((await request(broken.getHttpServer()).get('/api/health/ready')).status).toBe(503);
+    } finally {
+      process.env.DATABASE_URL = old;
+      await broken.close();
+      await db.$disconnect();
+    }
   });
 });
