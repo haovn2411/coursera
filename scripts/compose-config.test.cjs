@@ -53,12 +53,12 @@ test('application and test data stay separate and MinIO ports stay loopback-only
   const result = config();
   assert.ok(
     result.services.postgres.volumes.some(
-      (volume) => volume.source === '/home/haovu/temp/coursera/data/postgres',
+      (volume) => path.normalize(volume.source) === path.join(root, 'data', 'postgres'),
     ),
   );
   assert.ok(
     result.services.storage.volumes.some(
-      (volume) => volume.source === '/home/haovu/temp/coursera/data/storage',
+      (volume) => path.normalize(volume.source) === path.join(root, 'data', 'storage'),
     ),
   );
   assert.deepEqual(

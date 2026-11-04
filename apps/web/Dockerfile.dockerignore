@@ -4,5 +4,6 @@
 **/tsconfig.tsbuildinfo
 apps/web/smoke-*.png
 .git
+data
 .env
 .env.*

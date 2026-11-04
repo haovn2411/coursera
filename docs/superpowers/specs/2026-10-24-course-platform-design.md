@@ -12,7 +12,7 @@ Xây dựng một ứng dụng học và chia sẻ khóa học miễn phí. Mộ
 - Quản lý khóa học và video thuộc khóa học; upload và xem video.
 - Tất cả khóa học đều miễn phí, không thanh toán ở giai đoạn này.
 - Dashboard tổng quan nội dung của tài khoản.
-- Docker Compose lưu dữ liệu trên host dưới `/home/haovu/temp/coursera`.
+- Docker Compose lưu dữ liệu trên host trong `./data/` cạnh `compose.yaml` (cập nhật theo yêu cầu ngày 2026-10-26).
 - Sử dụng plugin Superpowers và phát triển theo TDD.
 
 ## Quyết định mặc định của người triển khai
@@ -22,7 +22,7 @@ Các lựa chọn sau là mặc định kỹ thuật, không phải các yêu c�
 - Monorepo npm workspaces: `apps/api` và `apps/web`.
 - TypeScript cho cả hai ứng dụng; Prisma quản lý schema và migration PostgreSQL.
 - Theo lựa chọn MinIO của người dùng, Compose bắt buộc `MINIO_IMAGE` chỉ định nguồn đã được duyệt; không có image mặc định/mirror fallback. Các lần pull official image trước đó không thành công. Source release tham chiếu `RELEASE.2025-10-15T17-29-55Z` có bản vá so với tháng 9 nhưng không chứng minh có container tag tải được; Community repository hiện archived. Hiện chỉ kiểm chứng cấu hình/bootstrap HTTP fixture, chưa có runtime MinIO. Backend giữ AWS SDK và presigned URLs qua S3 API; không cần tài khoản AWS.
-- Dùng cụ thể `/home/haovu/temp/coursera/data/postgres` và `/home/haovu/temp/coursera/data/storage` cho bind mounts. Cách này nằm trong cả hai đường dẫn người dùng đã đề cập.
+- Dùng `./data/postgres` và `./data/storage` cho bind mounts, tương đối với thư mục chứa `compose.yaml`. Thư mục dữ liệu được loại khỏi Git và Docker build context.
 - Mọi tài khoản đều có quyền tạo khóa học. Chỉ chủ sở hữu được sửa/xóa khóa học, thêm/xóa/sắp xếp video và xem dữ liệu dashboard của họ. Chưa có super-admin, phân vai hoặc kiểm duyệt.
 - Khóa học mới ở trạng thái draft. Chủ sở hữu chủ động publish khi có ít nhất một video đã upload hoàn tất. Khách chỉ thấy khóa học published; chủ sở hữu có thể xem draft của mình.
 - Nội dung published miễn phí và xem được không cần đăng nhập. Đăng nhập cần thiết để quản lý nội dung và mở dashboard.
@@ -96,7 +96,7 @@ Mọi id phải validate UUID; DTO whitelist và reject thuộc tính không kha
 
 Compose gồm postgres, storage (MinIO), init-bucket (one-shot), migrate (one-shot), api, web. Chỉ api mới cần chạy tác vụ jobs với cơ chế claim job an toàn; chưa cần Redis. API chờ DB healthy, migration và bucket initialization hoàn tất; web chờ API ready và gọi qua tên service nội bộ. Web ở `localhost:3000`; API local ở `localhost:4000`; MinIO API `localhost:9000`, Console `localhost:9001`, đều bind loopback. Backend endpoint `http://storage:9000` tách biệt endpoint browser dùng ký URL. MinIO CORS cấu hình cấp server bằng APP_ORIGIN; bootstrap tạo bucket private, xóa bucket policy, kiểm tra anonymous access và preflight POST. Test storage dùng tmpfs, cổng 59000 và không publish Console. Full stack runtime/persistence chưa kiểm chứng; official image trước đó không pull được, mirror bên thứ ba không được duyệt.
 
-Postgres và storage dùng bind mounts tuyệt đối như trên; không dùng thư mục source làm nơi lưu media. Docker image multi-stage, chạy user không phải root khi phù hợp. `.env.example` chỉ có giá trị development được ghi rõ; production phải thay secret, bật HTTPS, cấu hình secure cookie và origin. Không tạo tài khoản mặc định có mật khẩu cố định. Không đưa dữ liệu thật hay credentials lên dịch vụ ngoài.
+Postgres và storage dùng bind mounts tương đối trong `./data/` như trên; không dùng thư mục source ứng dụng làm nơi lưu media. Docker image multi-stage, chạy user không phải root khi phù hợp. `.env.example` chỉ có giá trị development được ghi rõ; production phải thay secret, bật HTTPS, cấu hình secure cookie và origin. Không tạo tài khoản mặc định có mật khẩu cố định. Không đưa dữ liệu thật hay credentials lên dịch vụ ngoài.
 
 ## Quy trình TDD và kiểm chứng
 

@@ -71,10 +71,12 @@ MinIO cấu hình CORS ở cấp server bằng `MINIO_API_CORS_ALLOW_ORIGIN`, l�
 
 ### Dữ liệu bền vững
 
-Theo đường dẫn yêu cầu, ứng dụng dùng bind mounts:
+Ứng dụng dùng bind mounts tương đối với thư mục chứa `compose.yaml`:
 
-- PostgreSQL: `/home/haovu/temp/coursera/data/postgres`
-- Storage: `/home/haovu/temp/coursera/data/storage`
+- PostgreSQL: `./data/postgres`
+- Storage: `./data/storage`
+
+Docker tự tạo các thư mục nếu chưa có. Thư mục `data/` được loại khỏi Git và Docker build context.
 
 MinIO và SeaweedFS không dùng chung định dạng dữ liệu. Nếu đường dẫn storage đã có dữ liệu từ provider khác, dừng lại để sao lưu và lên kế hoạch migration; không trỏ MinIO vào đó rồi kỳ vọng tự chuyển đổi.
 

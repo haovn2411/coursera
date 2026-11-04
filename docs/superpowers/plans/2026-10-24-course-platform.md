@@ -19,7 +19,7 @@
 - Tất cả khóa học đều miễn phí, không thanh toán ở giai đoạn này.
 - JWT access token tồn tại 15 phút, cookie HttpOnly, SameSite=Lax; không localStorage, không refresh token.
 - Chỉ chủ sở hữu được sửa/xóa nội dung; chưa có super-admin.
-- Dữ liệu host: `/home/haovu/temp/coursera/data/postgres` và `/home/haovu/temp/coursera/data/storage`.
+- Dữ liệu host: `./data/postgres` và `./data/storage`, tương đối với thư mục chứa `compose.yaml` (cập nhật theo yêu cầu ngày 2026-10-26).
 - Presigned POST 10 phút, presigned GET 15 phút; 1 GiB/video, 100 video/course, 10 GiB/tài khoản, PENDING tính vào quota và hết hạn sau 24 giờ.
 - Giao diện tiếng Việt, tên làm việc Open Courses; không giả số liệu dashboard.
 - Không khởi tạo Git, commit hoặc push khi chưa có yêu cầu; bỏ qua bước commit thường lệ của skill trong phiên này.
