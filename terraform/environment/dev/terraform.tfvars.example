@@ -1,0 +1,38 @@
+# Copy to terraform.tfvars and adjust. terraform.tfvars is gitignored.
+
+project          = "open-courses"
+environment      = "dev"
+aws_region       = "ap-southeast-1"
+availability_zones = ["ap-southeast-1a", "ap-southeast-1b"]
+
+# Required: select a region-supported EKS minor, compatible add-on builds and
+# a matching autoscaler release. These placeholders intentionally fail validation.
+# See README.md for AWS discovery commands; do not use these as release values.
+kubernetes_version         = "REPLACE_WITH_SUPPORTED_MINOR"
+cluster_autoscaler_version = "REPLACE_WITH_MATCHING_vMAJOR.MINOR.PATCH"
+addon_versions = {
+  vpc-cni    = "REPLACE_WITH_EXACT_EKS_BUILD"
+  kube-proxy = "REPLACE_WITH_EXACT_EKS_BUILD"
+  coredns    = "REPLACE_WITH_EXACT_EKS_BUILD"
+}
+
+node_instance_types = ["t3.medium"]
+capacity_type       = "ON_DEMAND" # "SPOT" saves ~70% but nodes can be interrupted
+node_desired_size   = 1
+node_min_size       = 1
+node_max_size       = 2
+
+db_engine_version = "18" # newest RDS major; pin "17" to match local compose
+db_name           = "courses"
+db_username       = "courses_admin"
+db_instance_class = "db.t4g.micro"
+
+# Leave empty to generate "dev-open-courses-s3-media-<account-id>".
+bucket_name = ""
+
+# MUST be the exact public origin of the deployed frontend for browser
+# presigned upload/playback to work — update once the domain/LB is known.
+app_origins = ["http://localhost:3000"]
+
+api_namespace        = "open-courses"
+api_service_account  = "api"

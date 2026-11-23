@@ -6,5 +6,6 @@ playwright-report/
 test-results/
 data/
 .superpowers/
+**/.terraform/
 package-lock.json
 **/next-env.d.ts
