@@ -1,0 +1,7 @@
+# Copy to backend.hcl (gitignored). Use the terraform/bootstrap/state output.
+# No credentials here — auth comes from an AWS profile or short-lived identity.
+bucket       = "dev-open-courses-s3-tfstate-REPLACE_ACCOUNT_ID"
+key          = "dev/terraform.tfstate"
+region       = "ap-southeast-1"
+encrypt      = true
+use_lockfile = true

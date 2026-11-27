@@ -25,32 +25,9 @@ resource "aws_autoscaling_group_tag" "autoscaler" {
   }
 }
 
-data "aws_iam_policy_document" "autoscaler_assume" {
-  statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
-    principals {
-      type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.this.arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${trimprefix(aws_iam_openid_connect_provider.this.url, "https://")}:aud"
-      values   = ["sts.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${trimprefix(aws_iam_openid_connect_provider.this.url, "https://")}:sub"
-      values   = ["system:serviceaccount:kube-system:${local.autoscaler_name}"]
-    }
-  }
-}
-
 resource "aws_iam_role" "autoscaler" {
   name               = "${var.name}-autoscaler-role"
-  assume_role_policy = data.aws_iam_policy_document.autoscaler_assume.json
+  assume_role_policy = data.aws_iam_policy_document.workload_assume["autoscaler"].json
   tags               = var.tags
 }
 
@@ -100,6 +77,16 @@ resource "aws_iam_role_policy" "autoscaler" {
   policy = data.aws_iam_policy_document.autoscaler.json
 }
 
+resource "aws_eks_pod_identity_association" "autoscaler" {
+  cluster_name    = aws_eks_cluster.this.name
+  namespace       = "kube-system"
+  service_account = local.autoscaler_name
+  role_arn        = aws_iam_role.autoscaler.arn
+  tags            = var.tags
+
+  depends_on = [aws_iam_role_policy.autoscaler, aws_eks_addon.node_prerequisite["eks-pod-identity-agent"]]
+}
+
 locals {
   autoscaler_metadata = {
     name      = local.autoscaler_name
@@ -113,9 +100,7 @@ locals {
       {
         apiVersion = "v1"
         kind       = "ServiceAccount"
-        metadata = merge(local.autoscaler_metadata, {
-          annotations = { "eks.amazonaws.com/role-arn" = aws_iam_role.autoscaler.arn }
-        })
+        metadata   = local.autoscaler_metadata
       },
       {
         apiVersion = "rbac.authorization.k8s.io/v1"
@@ -228,7 +213,10 @@ locals {
                   "--scale-down-unneeded-time=10m",
                   "--v=4",
                 ]
-                env = [{ name = "AWS_REGION", value = data.aws_region.current.region }]
+                env = [
+                  { name = "AWS_REGION", value = data.aws_region.current.region },
+                  { name = "AWS_EC2_METADATA_DISABLED", value = "true" },
+                ]
                 resources = {
                   requests = { cpu = "100m", memory = "200Mi" }
                   limits   = { cpu = "500m", memory = "600Mi" }

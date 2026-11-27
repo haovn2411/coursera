@@ -12,6 +12,21 @@ const valid = () => ({
 describe('startup environment validation', () => {
   it('accepts complete local configuration', () =>
     expect(() => validateEnv(valid())).not.toThrow());
+  it('accepts workload credentials when both custom S3 keys are absent', () => {
+    const env: NodeJS.ProcessEnv = valid();
+    delete env.S3_ACCESS_KEY;
+    delete env.S3_SECRET_KEY;
+    expect(() => validateEnv(env)).not.toThrow();
+  });
+  it.each(['S3_ACCESS_KEY', 'S3_SECRET_KEY'])('rejects a blank custom %s', (key) => {
+    expect(() => validateEnv({ ...valid(), [key]: ' ' })).toThrow(key);
+  });
+  it('rejects a custom session token without custom keys', () => {
+    const env: NodeJS.ProcessEnv = { ...valid(), S3_SESSION_TOKEN: 'temporary-token' };
+    delete env.S3_ACCESS_KEY;
+    delete env.S3_SECRET_KEY;
+    expect(() => validateEnv(env)).toThrow('S3_SESSION_TOKEN');
+  });
   it.each([
     'DATABASE_URL',
     'JWT_SECRET',

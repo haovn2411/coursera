@@ -1,6 +1,19 @@
 import { trustedProxyAddresses } from './trusted-proxy';
 
+export function storageCredentials(env: NodeJS.ProcessEnv) {
+  const accessKeyId = env.S3_ACCESS_KEY;
+  const secretAccessKey = env.S3_SECRET_KEY;
+  const sessionToken = env.S3_SESSION_TOKEN;
+  const custom = accessKeyId !== undefined || secretAccessKey !== undefined;
+  if (custom && (!accessKeyId?.trim() || !secretAccessKey?.trim()))
+    throw new Error('S3_ACCESS_KEY and S3_SECRET_KEY must be configured together and non-empty');
+  if (sessionToken !== undefined && (!custom || !sessionToken.trim()))
+    throw new Error('S3_SESSION_TOKEN requires a complete custom credential pair and must be non-empty');
+  return custom ? { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey!, ...(sessionToken ? { sessionToken } : {}) } : undefined;
+}
+
 export function validateEnv(env: NodeJS.ProcessEnv): void {
+  storageCredentials(env);
   trustedProxyAddresses(env.TRUSTED_PROXY_IPS);
   for (const key of [
     'DATABASE_URL',
@@ -9,8 +22,6 @@ export function validateEnv(env: NodeJS.ProcessEnv): void {
     'S3_ENDPOINT',
     'S3_PUBLIC_ENDPOINT',
     'S3_BUCKET',
-    'S3_ACCESS_KEY',
-    'S3_SECRET_KEY',
   ]) {
     if (!env[key]?.trim()) throw new Error(`Missing ${key}`);
   }

@@ -34,16 +34,27 @@ module "vpc" {
 module "eks" {
   source = "../../modules/eks"
 
-  name                       = local.eks_name
-  kubernetes_version         = var.kubernetes_version
-  addon_versions             = var.addon_versions
-  cluster_autoscaler_version = var.cluster_autoscaler_version
+  name                 = local.eks_name
+  admin_principal_arns = var.eks_admin_principal_arns
+
+  # Pinned in code, not tfvars: bump deliberately, then re-validate.
+  kubernetes_version         = "1.37"
+  cluster_autoscaler_version = "v1.37.0"
+  addon_versions = {
+    vpc-cni    = "v1.23.2-eksbuild.12"
+    kube-proxy = "v1.37.0-eksbuild.39"
+    coredns    = "v1.14.7-eksbuild.35"
+    # eks-pod-identity-agent: AWS does not publish a per-minor build — EKS
+    # resolves a compatible agent when no version is pinned.
+  }
+
+  public_access_cidrs = var.eks_public_access_cidrs
 
   # Control plane ENIs span both app AZs; workers stay in the first AZ for the lab.
   control_plane_subnet_ids = module.vpc.app_private_subnet_ids
   node_subnet_ids          = [module.vpc.app_private_subnet_ids[0]]
 
-  node_instance_types = var.node_instance_types
+  node_instance_types = ["t3a.medium", "t3.medium"]
   capacity_type       = var.capacity_type
   node_desired_size   = var.node_desired_size
   node_min_size       = var.node_min_size
@@ -69,7 +80,8 @@ module "rds" {
   db_name           = var.db_name
   db_username       = var.db_username
   db_password       = random_password.db.result
-  instance_class    = var.db_instance_class
+  instance_class    = "db.t4g.micro"
+  allocated_storage = 20
   subnet_ids        = module.vpc.rds_private_subnet_ids
   availability_zone = local.azs[0]
 
@@ -78,14 +90,24 @@ module "rds" {
   tags = local.tags
 }
 
+module "acm" {
+  source = "../../modules/acm"
+  count  = length(var.app_domains) > 0 && var.acm_certificate_arn == null ? 1 : 0
+
+  name                = "${local.name}-acm"
+  domains             = var.app_domains
+  validation_zone_ids = var.acm_validation_zone_ids
+  tags                = local.tags
+}
+
 module "s3" {
   source = "../../modules/s3"
 
   name                 = "${local.name}-s3"
   bucket_name          = local.bucket_name
   app_origins          = var.app_origins
-  oidc_provider_arn    = module.eks.oidc_provider_arn
-  oidc_provider_url    = module.eks.oidc_provider_url
+  cluster_name         = module.eks.cluster_name
+  cluster_arn          = module.eks.cluster_arn
   namespace            = var.api_namespace
   service_account_name = var.api_service_account
 

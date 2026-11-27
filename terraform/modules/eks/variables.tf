@@ -3,6 +3,17 @@ variable "name" {
   type        = string
 }
 
+variable "admin_principal_arns" {
+  description = "Explicit operator IAM role ARNs; the cluster creator does not implicitly receive admin access."
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = length(var.admin_principal_arns) > 0 && alltrue([for arn in var.admin_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", arn))])
+    error_message = "Provide at least one existing IAM role ARN, not an STS session ARN."
+  }
+}
+
 variable "kubernetes_version" {
   description = "EKS Kubernetes minor version, verified as available in the target region."
   type        = string
@@ -14,17 +25,18 @@ variable "kubernetes_version" {
 }
 
 variable "addon_versions" {
-  description = "Exact AWS EKS build versions, selected using describe-addon-versions for this Kubernetes minor and region."
+  description = "Exact AWS EKS build versions for the core add-ons. eks-pod-identity-agent is optional: AWS publishes no per-minor build for it, so null lets EKS resolve the compatible agent."
   type = object({
-    vpc-cni    = string
-    kube-proxy = string
-    coredns    = string
+    vpc-cni                = string
+    kube-proxy             = string
+    coredns                = string
+    eks-pod-identity-agent = optional(string)
   })
   nullable = false
 
   validation {
-    condition     = alltrue([for version in values(var.addon_versions) : can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+-eksbuild\\.[0-9]+$", version))])
-    error_message = "Pin every add-on to a full version such as v1.20.0-eksbuild.1, not latest."
+    condition     = alltrue([for version in values(var.addon_versions) : version == null ? true : can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+-eksbuild\\.[0-9]+$", version))])
+    error_message = "Pin add-ons to a full version such as v1.20.0-eksbuild.1, not latest."
   }
 
   validation {
@@ -73,16 +85,32 @@ variable "endpoint_public_access" {
   default     = true
 }
 
+variable "public_access_cidrs" {
+  description = "IPv4 source CIDRs allowed to reach the public Kubernetes API endpoint. Use the operator's public IP /32 or trusted VPN egress ranges."
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = !var.endpoint_public_access || length(var.public_access_cidrs) > 0
+    error_message = "Provide at least one source CIDR when the public endpoint is enabled."
+  }
+
+  validation {
+    condition     = alltrue([for cidr in var.public_access_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Every public_access_cidrs entry must be a valid IPv4 CIDR, e.g. 203.0.113.10/32."
+  }
+}
+
 variable "node_instance_types" {
   description = "Instance types for the managed node group."
   type        = list(string)
-  default     = ["t3.medium"]
+  default     = ["t3a.medium", "t3.medium"]
 }
 
 variable "capacity_type" {
   description = "ON_DEMAND or SPOT. SPOT is much cheaper but nodes can be interrupted — fine for labs."
   type        = string
-  default     = "ON_DEMAND"
+  default     = "SPOT"
 
   validation {
     condition     = contains(["ON_DEMAND", "SPOT"], var.capacity_type)

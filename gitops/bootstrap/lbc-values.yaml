@@ -1,0 +1,21 @@
+# Helm values for eks/aws-load-balancer-controller chart 3.7.0 (appVersion v3.7.0).
+# clusterName must be set at render time: --set clusterName=<cluster>.
+clusterName: ''
+
+image:
+  repository: public.ecr.aws/eks/aws-load-balancer-controller
+  tag: v3.7.0
+
+replicaCount: 1
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+  # No eks.amazonaws.com/role-arn annotation: credentials come from the
+  # EKS Pod Identity association Terraform created for this exact SA.
+  annotations: {}
+
+controllerConfig:
+  featureGates:
+    ALBGatewayAPI: true
+    NLBGatewayAPI: false

@@ -1,0 +1,39 @@
+# HTTP → HTTPS redirect for every hostname on the :80 listener.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: redirect-https
+  namespace: platform-system
+spec:
+  parentRefs:
+    - name: shared-public
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+# Primary app route. Add additional hostnames as more HTTPRoutes pointing at
+# their own backend Services — they share the single shared-public ALB.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  namespace: open-courses
+spec:
+  parentRefs:
+    - name: shared-public
+      namespace: platform-system
+      sectionName: https
+  hostnames:
+    - ${APP_DOMAIN}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: web
+          port: 3000

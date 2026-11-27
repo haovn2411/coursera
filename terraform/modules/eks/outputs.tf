@@ -38,16 +38,24 @@ output "node_group_name" {
 
 output "addon_versions" {
   description = "Explicit EKS add-on build versions managed by Terraform."
-  value       = { for name, addon in aws_eks_addon.this : name => addon.addon_version }
+  value       = merge({ for name, addon in aws_eks_addon.this : name => addon.addon_version }, { for name, addon in aws_eks_addon.node_prerequisite : name => addon.addon_version })
 }
 
 output "cluster_autoscaler_role_arn" {
   value = aws_iam_role.autoscaler.arn
 }
 
+output "load_balancer_controller_role_arn" {
+  value = aws_iam_role.load_balancer.arn
+}
+
+output "load_balancer_controller_service_account" {
+  value = "kube-system/aws-load-balancer-controller"
+}
+
 output "cluster_autoscaler_manifest" {
   description = "Kubernetes List to apply after provisioning; Terraform does not install this workload."
   value       = yamlencode(local.autoscaler_manifest)
 
-  depends_on = [aws_iam_role_policy.autoscaler, aws_autoscaling_group_tag.autoscaler]
+  depends_on = [aws_eks_pod_identity_association.autoscaler, aws_autoscaling_group_tag.autoscaler]
 }

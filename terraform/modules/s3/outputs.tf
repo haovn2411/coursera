@@ -7,7 +7,7 @@ output "bucket_arn" {
 }
 
 output "role_arn" {
-  description = "IAM role ARN to annotate on the API service account: eks.amazonaws.com/role-arn."
+  description = "API role bound with EKS Pod Identity; no ServiceAccount role annotation is required."
   value       = aws_iam_role.app.arn
 }
 

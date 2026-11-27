@@ -1,23 +1,25 @@
-# Copy to terraform.tfvars and adjust. terraform.tfvars is gitignored.
+# Copy to dev.tfvars and adjust. dev.tfvars is gitignored.
+# Load explicitly: terraform plan -var-file=dev.tfvars
 
 project          = "open-courses"
 environment      = "dev"
 aws_region       = "ap-southeast-1"
 availability_zones = ["ap-southeast-1a", "ap-southeast-1b"]
 
-# Required: select a region-supported EKS minor, compatible add-on builds and
-# a matching autoscaler release. These placeholders intentionally fail validation.
-# See README.md for AWS discovery commands; do not use these as release values.
-kubernetes_version         = "REPLACE_WITH_SUPPORTED_MINOR"
-cluster_autoscaler_version = "REPLACE_WITH_MATCHING_vMAJOR.MINOR.PATCH"
-addon_versions = {
-  vpc-cni    = "REPLACE_WITH_EXACT_EKS_BUILD"
-  kube-proxy = "REPLACE_WITH_EXACT_EKS_BUILD"
-  coredns    = "REPLACE_WITH_EXACT_EKS_BUILD"
-}
+# Required: existing operator IAM role(s) for cluster admin — the Terraform
+# caller does NOT get implicit admin. Replace the placeholder; not optional.
+eks_admin_principal_arns = ["arn:aws:iam::REPLACE_ACCOUNT_ID:role/REPLACE_OPERATOR_ROLE"]
 
-node_instance_types = ["t3.medium"]
-capacity_type       = "ON_DEMAND" # "SPOT" saves ~70% but nodes can be interrupted
+# Kubernetes, add-on and Cluster Autoscaler versions are pinned in main.tf —
+# bump them deliberately in code, they are not overridable from this file.
+
+# Documentation-only address: replace with your real public IP /32 or VPN CIDR.
+# This controls kubectl access, not the website's public traffic.
+eks_public_access_cidrs = ["203.0.113.10/32"]
+
+# Nodes: x86 Spot, explicit in main.tf — t3a.medium or t3.medium, 1–2 nodes.
+# SPOT is cheaper but can be interrupted; switch to ON_DEMAND for steadier labs.
+capacity_type       = "SPOT"
 node_desired_size   = 1
 node_min_size       = 1
 node_max_size       = 2
@@ -25,7 +27,6 @@ node_max_size       = 2
 db_engine_version = "18" # newest RDS major; pin "17" to match local compose
 db_name           = "courses"
 db_username       = "courses_admin"
-db_instance_class = "db.t4g.micro"
 
 # Leave empty to generate "dev-open-courses-s3-media-<account-id>".
 bucket_name = ""
@@ -33,6 +34,14 @@ bucket_name = ""
 # MUST be the exact public origin of the deployed frontend for browser
 # presigned upload/playback to work — update once the domain/LB is known.
 app_origins = ["http://localhost:3000"]
+
+# Public hostnames sharing the controller-managed ALB. Leave empty to skip
+# ACM/ingress entirely. If domains are set: either supply an existing regional
+# certificate covering every name, or leave acm_certificate_arn null and map
+# each hostname to its public Route 53 hosted zone for DNS validation.
+app_domains           = []
+acm_certificate_arn   = null
+acm_validation_zone_ids = {}
 
 api_namespace        = "open-courses"
 api_service_account  = "api"

@@ -1,4 +1,5 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { storageCredentials } from '../config/env';
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
@@ -17,14 +18,12 @@ export class StorageService implements OnModuleDestroy {
   private readonly internal = this.client(process.env.S3_ENDPOINT!);
   private readonly public = this.client(process.env.S3_PUBLIC_ENDPOINT!);
   private client(endpoint: string) {
+    const credentials = storageCredentials(process.env);
     return new S3Client({
       endpoint,
       region: process.env.S3_REGION ?? 'us-east-1',
       forcePathStyle: true,
-      credentials: {
-        accessKeyId: process.env.S3_ACCESS_KEY!,
-        secretAccessKey: process.env.S3_SECRET_KEY!,
-      },
+      ...(credentials ? { credentials } : {}),
       maxAttempts: 2,
       requestHandler: { connectionTimeout: 2000, requestTimeout: 10000 },
     });

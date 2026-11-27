@@ -1,17 +1,22 @@
 # Terraform — Open Courses lab trên AWS
 
 Hạ tầng lab (chi phí thấp) để chuẩn bị deploy app lên EKS: VPC, RDS Postgres,
-S3 + IAM role (IRSA), EKS cluster.
+S3 + IAM role (Pod Identity), EKS cluster.
 
 ```text
 terraform/
+├── bootstrap/state/  S3 bucket tùy chọn cho remote state + lockfile
 ├── modules/
-│   ├── vpc/   VPC + subnets + 1 IGW + 1 NAT gateway
-│   ├── eks/   Cluster + managed node group + OIDC provider (IRSA) + addons
+│   ├── acm/   DNS-validated certificate cho ALB (tùy chọn theo domain)
+│   ├── vpc/   VPC + subnets + 1 IGW + 1 NAT + S3 Gateway endpoint
+│   ├── eks/   Cluster + managed node group Spot + Pod Identity + addons
 │   ├── rds/   Postgres single-AZ + subnet group + security group
-│   └── s3/    Private bucket + CORS + lifecycle staging/ + IAM role IRSA
+│   └── s3/    Private bucket + CORS + lifecycle staging/ + IAM role (Pod Identity)
 └── environment/
-    └── dev/   Root stack gọi 4 module trên
+    └── dev/   Root stack gọi các module trên
+
+gitops/       Manifest cho Argo CD/Flux: Gateway API CRDs, LBC install,
+              shared Gateway + HTTPRoutes, NetworkPolicies (không do Terraform apply)
 ```
 
 ## Naming và subnet
@@ -52,46 +57,49 @@ Chỉ public/app subnets có EKS/load-balancer discovery tags; RDS subnets khôn
 |---|---|---|
 | `module.rds` | service `postgres` trong compose | `DATABASE_URL` (output `database_url`, sensitive) |
 | `module.s3` bucket | MinIO `storage` | `S3_BUCKET`, `S3_ENDPOINT=https://s3.<region>.amazonaws.com` |
-| `module.s3` IAM role | `S3_ACCESS_KEY`/`S3_SECRET_KEY` | IRSA — pod tự lấy credential, không cần static key |
+| `module.s3` IAM role | `S3_ACCESS_KEY`/`S3_SECRET_KEY` | Pod Identity — pod tự lấy credential, không cần static key hay annotation |
 | `module.eks` | chạy bằng Docker compose | nơi deploy API + web sau này |
 
 ## Quyết định lab (đọc trước khi nâng lên prod)
 
-- **1 NAT gateway**, **node group gói trong `azs[0]`**, **RDS single-AZ** —
-  rẻ, nhưng mất AZ là mất workload.
+- **1 NAT gateway**, **node group gói trong `azs[0]`**, **RDS single-AZ**, **nodes SPOT** (`t3a.medium`/`t3.medium`, 1–2) — rẻ, nhưng Spot có thể bị thu hồi và mất AZ là mất workload.
 - Mạng có **2 public subnets**, **2 app-private subnets**, **2 RDS-private subnets**, chia đều qua **2 AZ**. NAT nằm ở public subnet đầu tiên; chỉ app-private có route mặc định qua NAT. RDS-private chỉ có route nội bộ VPC. Worker nodes và RDS vẫn chạy ở AZ đầu tiên; control plane ENIs dùng cả hai app subnets.
 - RDS: `skip_final_snapshot`, `deletion_protection = false`, không backup —
   `terraform destroy` mất sạch dữ liệu.
-- EKS API endpoint **public** để kubectl chạy từ máy local; access qua
-  `authentication_mode = "API"` + quyền admin cho người tạo cluster.
-- State để **local**; `backend.tf` có sẵn mẫu S3 backend khi cần share.
+- EKS API endpoint **public** giới hạn bởi `eks_public_access_cidrs`; quyền admin chỉ cho các role trong `eks_admin_principal_arns`, **người tạo cluster không tự có quyền**.
+- **Workload identity**: VPC CNI dùng IRSA (bootstrap trước node), còn API/autoscaler/LBC dùng **EKS Pod Identity**. Node role chỉ còn quyền worker + pull ECR; IMDSv2 hop-limit 1 chặn pod lấy node credentials; ổ đĩa gp3 encrypted.
+- State để **local** mặc định; `bootstrap/state` tạo bucket state (versioning + encrypt + TLS-only), sau đó `backend.hcl` dùng **native lockfile** (`use_lockfile`), không cần DynamoDB.
+- `.terraform.lock.hcl` của **environment root được commit** để pin providers; lock riêng của child modules bị ignore.
 
 ## Pin version trước khi chạy
 
 Cần Terraform `>= 1.10`, AWS provider `~> 6.0`, AWS CLI và credentials có quyền đọc EKS. Theo yêu cầu của repo, `.terraform.lock.hcl` ở mọi thư mục Terraform được Git ignore và chỉ giữ local. File này không chứa secrets; trade-off là hai máy có thể resolve provider version khác nhau khi init lần đầu. Các build EKS add-on và image autoscaler vẫn bắt buộc pin riêng trong tfvars.
 
-Không dùng default Kubernetes `1.37` trước đây làm bằng chứng AWS hỗ trợ. Stack hiện yêu cầu nhập rõ `kubernetes_version`, `addon_versions` và `cluster_autoscaler_version`. Các placeholder trong tfvars example cố ý không hợp lệ: phải thay bằng release thực tế, không dùng `latest`.
+Version được **pin trực tiếp trong `environment/dev/main.tf`**, không cho override qua tfvars — muốn nâng version thì sửa số trong file rồi `plan` lại:
 
-Từ root repo, dùng helper chỉ đọc để lấy version đang có tại region:
+| Thành phần | Pin |
+|---|---|
+| Kubernetes | `1.37` |
+| vpc-cni | `v1.23.2-eksbuild.12` |
+| kube-proxy | `v1.37.0-eksbuild.39` |
+| coredns | `v1.14.7-eksbuild.35` |
+| eks-pod-identity-agent | không pin — AWS không công bố build theo minor, EKS tự chọn bản tương thích |
+| cluster-autoscaler | `v1.37.0` |
+
+Khi cần verify version khác tại region, helper chỉ đọc:
 
 ```sh
-node terraform/scripts/discover-eks-versions.mjs ap-southeast-1
-# Thay <minor> bằng version có trong kết quả trên:
 node terraform/scripts/discover-eks-versions.mjs ap-southeast-1 <minor>
 ```
-
-Chọn build tương thích cho `vpc-cni`, `kube-proxy`, `coredns` rồi ghi chính xác vào `addon_versions` trong `terraform.tfvars`. Helper không tự chọn hoặc cập nhật bản mới nhất mỗi lần plan. EKS vẫn kiểm tra compatibility khi cài add-on; cú pháp version hợp lệ không chứng minh release đó tồn tại.
-
-Chọn một image Cluster Autoscaler đã phát hành ở `registry.k8s.io/autoscaling/cluster-autoscaler:v<major>.<minor>.<patch>`, cùng minor với EKS. Tham khảo [Cluster Autoscaler releases](https://github.com/kubernetes/autoscaler/releases). Không dùng version của VPC CNI/CoreDNS để suy ra version Kubernetes vì chúng có chu kỳ release riêng.
 
 ## Chạy
 
 ```sh
 cd terraform/environment/dev
-cp terraform.tfvars.example terraform.tfvars   # sửa nếu cần
+cp terraform.tfvars.example dev.tfvars   # điền version và CIDR thực tế
 terraform init
-terraform plan
-terraform apply
+terraform plan -var-file=dev.tfvars
+terraform apply -var-file=dev.tfvars
 ```
 
 Sau khi apply:
@@ -106,18 +114,22 @@ terraform output s3_role_arn         # gắn vào service account
 terraform output app_env             # S3_ENDPOINT/BUCKET/REGION
 ```
 
-Khi deploy app, service account của API trong namespace `open-courses` cần
-annotation IRSA:
+Khi deploy app, ServiceAccount `api` trong namespace `open-courses` **không cần annotation** — Pod Identity association do Terraform tạo đã bind role S3 vào đúng `open-courses/api`. Trong pod chỉ cần để AWS SDK tự resolve credentials (không truyền `S3_ACCESS_KEY`/`S3_SECRET_KEY`); code API đã hỗ trợ cả hai chế độ này, nên local MinIO vẫn dùng được key.
 
-```yaml
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: api
-  namespace: open-courses
-  annotations:
-    eks.amazonaws.com/role-arn: <s3_role_arn>
+## Ingress: Gateway API → ALB do controller quản lý
+
+Terraform **không tạo ALB**. Terraform chỉ tạo IAM role + Pod Identity cho AWS Load Balancer Controller và (tuỳ chọn) certificate ACM trong `modules/acm`. ALB, listeners, rules, target groups do **AWS Load Balancer Controller v3.7.0** tạo từ `Gateway`/`HTTPRoute` trong `gitops/`.
+
+Để bật public routing trong `dev.tfvars`:
+
+```hcl
+app_domains           = ["courses.example.com"]
+acm_certificate_arn   = null                       # hoặc ARN cert có sẵn cùng region
+acm_validation_zone_ids = { "courses.example.com" = "<public-zone-id>" }
+app_origins           = ["https://courses.example.com"]
 ```
+
+Sau `apply`, cài theo `gitops/README.md`: pinned CRDs → controller chart `3.7.0` → shared `Gateway` + `HTTPRoute`. Một Gateway = một ALB dùng chung cho nhiều domain.
 
 ## Cluster Autoscaler: cài sau khi tạo cluster
 
@@ -143,9 +155,16 @@ kubectl -n kube-system logs deployment/cluster-autoscaler --tail=100
 
 ## Public endpoint không đồng nghĩa quyền admin công khai
 
-Public endpoint ở đây là Kubernetes API dùng bởi `kubectl`, không phải URL website. Chưa khai báo `public_access_cidrs` nên đường public nhận kết nối từ mọi IPv4 nguồn theo mặc định EKS; người gọi vẫn phải được xác thực và phân quyền. Private endpoint vẫn bật để nodes gọi API qua mạng nội bộ.
+Public endpoint ở đây là Kubernetes API dùng bởi `kubectl`, không phải URL website. `eks_public_access_cidrs` là input bắt buộc trong `dev.tfvars`, truyền vào `vpc_config.public_access_cidrs` của cluster. Không có default mở cho mọi IP. Người gọi nằm trong CIDR được phép vẫn phải được xác thực và phân quyền. Private endpoint vẫn bật để nodes gọi API qua mạng nội bộ.
 
-Có thể giới hạn `public_access_cidrs` vào IP public của operator (ví dụ tài liệu `203.0.113.10/32`) để thêm lớp lọc mạng. Không áp dụng IP ví dụ đó vào hạ tầng thật. Đổi mạng/VPN làm IP thay đổi có thể mất truy cập public. Lượt thay đổi autoscaler này giữ nguyên endpoint, không tự đoán IP hay khóa quyền truy cập của operator.
+```hcl
+# Ví dụ tài liệu, thay bằng IP public thực hoặc CIDR VPN của bạn:
+eks_public_access_cidrs = ["203.0.113.10/32"]
+```
+
+CIDR phải là IPv4 hợp lệ và danh sách không được rỗng khi public endpoint bật. `0.0.0.0/0` mở cho mọi IPv4 nguồn; không dùng nếu muốn giới hạn. Đổi mạng/VPN làm IP thay đổi có thể mất truy cập public cho đến khi cập nhật allowlist. File `dev.tfvars` không được Terraform tự load theo tên này, nên luôn truyền `-var-file=dev.tfvars` khi plan/apply.
+
+Instance type không cần truyền từ `dev.tfvars`: node group dùng default `t3.medium` của module EKS; RDS dùng default `db.t4g.micro` của module RDS.
 
 ## Kiểm tra offline
 
@@ -161,10 +180,12 @@ Các lệnh trên chỉ kiểm tra định dạng và cấu trúc Terraform, kh�
 
 - `app_origins` phải là **origin thật** của frontend sau deploy (domain hoặc
   LoadBalancer), không phải localhost — sai thì browser upload/playback bị CORS
-  chặn. Đổi trong `terraform.tfvars` rồi `apply` lại.
+  chặn. Đổi trong `dev.tfvars` rồi `apply` lại.
 - AWS SDK trong app dùng `forcePathStyle` — S3 AWS thật vẫn chấp nhận
   path-style, presigned URL hoạt động bình thường.
-- Chi phí tham khảo: EKS control plane ~$72/tháng + node t3.medium + NAT +
-  RDS t4g.micro. `terraform destroy` khi không dùng.
+- Chi phí tham khảo: EKS control plane ~$72/tháng + node Spot t3a/t3.medium + NAT +
+  RDS t4g.micro + ALB nếu bật domains. `terraform destroy` khi không dùng.
+- `eks_admin_principal_arns` là bắt buộc trong `dev.tfvars` — điền role quản trị
+  thực (không phải STS session ARN), không thì không ai truy cập được cluster API.
 - Cần AWS credentials đủ quyền (VPC/EC2, EKS, RDS, S3, IAM) trước khi apply —
   IAM role/policy creation là phần nhạy nhất.

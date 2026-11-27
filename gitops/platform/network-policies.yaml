@@ -1,0 +1,54 @@
+# Default-deny inbound traffic in the app namespace; explicit allows below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: open-courses
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# Only the web pods may reach the API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-from-web
+  namespace: open-courses
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: web
+      ports:
+        - protocol: TCP
+          port: 4000
+---
+# Only ALB ENIs (public subnet CIDRs) may reach the web pods directly.
+# VPC CNI allocates pod IPs inside the app subnets, so match the public subnet ranges.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-from-alb
+  namespace: open-courses
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: ${PUBLIC_SUBNET_CIDR_A}
+        - ipBlock:
+            cidr: ${PUBLIC_SUBNET_CIDR_B}
+      ports:
+        - protocol: TCP
+          port: 3000

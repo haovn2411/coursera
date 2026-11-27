@@ -1,0 +1,60 @@
+# Render with envsubst before applying:
+#   CERT_ARN    = terraform output acm_certificate_arn
+#   APP_DOMAIN  = primary hostname in tfvars app_domains[0]
+#   LB_NAME     = ALB name shown in AWS, e.g. dev-open-courses-alb
+#   SUBNET_A/B  = module.vpc.public_subnet_ids — order must match AZ-a/b
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aws-alb
+spec:
+  controllerName: gateway.k8s.aws/alb
+---
+apiVersion: gateway.k8s.io/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: shared-public
+  namespace: platform-system
+spec:
+  scheme: internet-facing
+  loadBalancerName: ${LB_NAME}
+  subnets:
+    - id: ${PUBLIC_SUBNET_ID_A}
+    - id: ${PUBLIC_SUBNET_ID_B}
+  listenerConfigurations:
+    - protocolPort: HTTPS:443
+      defaultCertificate: ${CERT_ARN}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shared-public
+  namespace: platform-system
+spec:
+  gatewayClassName: aws-alb
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: shared-public
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              platform.open-courses/gateway-access: 'true'
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              platform.open-courses/gateway-access: 'true'

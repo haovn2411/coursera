@@ -56,10 +56,37 @@ describe('S3 adapter signed contracts and remote HTTP responses', () => {
     storage = new StorageService();
   });
   afterAll(async () => {
-    process.env.S3_ENDPOINT = oldEndpoint;
+    storage.onModuleDestroy();
+    if (oldEndpoint === undefined) delete process.env.S3_ENDPOINT;
+    else process.env.S3_ENDPOINT = oldEndpoint;
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
   beforeEach(() => objects.clear());
+  it('uses the SDK credential chain and temporary session tokens when custom S3 keys are absent', async () => {
+    const keys = ['S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_SESSION_TOKEN', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN'] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    let workload: StorageService | undefined;
+    try {
+      delete process.env.S3_ACCESS_KEY;
+      delete process.env.S3_SECRET_KEY;
+      delete process.env.S3_SESSION_TOKEN;
+      process.env.AWS_ACCESS_KEY_ID = 'workload-fixture-key';
+      process.env.AWS_SECRET_ACCESS_KEY = 'workload-fixture-secret';
+      process.env.AWS_SESSION_TOKEN = 'workload-fixture-session';
+      workload = new StorageService();
+      const upload = await workload.createUpload({ key: 'staging/workload', contentType: 'video/mp4', sizeBytes: 10 });
+      expect(upload.fields['X-Amz-Security-Token']).toBe('workload-fixture-session');
+      expect(upload.fields['X-Amz-Credential']).toContain('workload-fixture-key/');
+      const playback = new URL((await workload.playback('videos/workload')).url);
+      expect(playback.searchParams.get('X-Amz-Security-Token')).toBe('workload-fixture-session');
+    } finally {
+      workload?.onModuleDestroy();
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
+  });
   it('signs an exact-size, exact-type, random-key upload policy against the browser endpoint', async () => {
     const result = await storage.createUpload({
       key: 'staging/one',

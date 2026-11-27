@@ -60,34 +60,45 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
   }
 }
 
-data "aws_iam_policy_document" "irsa_assume" {
+data "aws_iam_policy_document" "pod_assume" {
   statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
+    actions = ["sts:AssumeRole", "sts:TagSession"]
     principals {
-      type        = "Federated"
-      identifiers = [var.oidc_provider_arn]
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
     }
-
     condition {
       test     = "StringEquals"
-      variable = "${var.oidc_provider_url}:aud"
-      values   = ["sts.amazonaws.com"]
+      variable = "aws:RequestTag/eks-cluster-arn"
+      values   = [var.cluster_arn]
     }
-
     condition {
-      test     = "StringLike"
-      variable = "${var.oidc_provider_url}:sub"
-      values   = ["system:serviceaccount:${var.namespace}:${var.service_account_name}"]
+      test     = "StringEquals"
+      variable = "aws:RequestTag/kubernetes-namespace"
+      values   = [var.namespace]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/kubernetes-service-account"
+      values   = [var.service_account_name]
     }
   }
 }
 
-# IRSA role the API pods assume — replaces S3_ACCESS_KEY/S3_SECRET_KEY env vars.
 resource "aws_iam_role" "app" {
   name               = "${var.name}-api-role"
-  assume_role_policy = data.aws_iam_policy_document.irsa_assume.json
+  assume_role_policy = data.aws_iam_policy_document.pod_assume.json
   tags               = var.tags
+}
+
+resource "aws_eks_pod_identity_association" "api" {
+  cluster_name    = var.cluster_name
+  namespace       = var.namespace
+  service_account = var.service_account_name
+  role_arn        = aws_iam_role.app.arn
+  tags            = var.tags
+
+  depends_on = [aws_iam_role_policy_attachment.app_s3]
 }
 
 data "aws_iam_policy_document" "app_s3" {
@@ -102,10 +113,8 @@ data "aws_iam_policy_document" "app_s3" {
       "s3:GetObject",
       "s3:PutObject",
       "s3:DeleteObject",
-      "s3:AbortMultipartUpload",
-      "s3:ListMultipartUploadParts",
     ]
-    resources = ["${aws_s3_bucket.this.arn}/*"]
+    resources = ["${aws_s3_bucket.this.arn}/staging/*", "${aws_s3_bucket.this.arn}/videos/*"]
   }
 }
 

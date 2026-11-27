@@ -19,13 +19,13 @@ variable "staging_expiration_days" {
   default     = 2
 }
 
-variable "oidc_provider_arn" {
-  description = "EKS OIDC provider ARN — from module.eks.oidc_provider_arn."
+variable "cluster_name" {
+  description = "EKS cluster used for the API Pod Identity association."
   type        = string
 }
 
-variable "oidc_provider_url" {
-  description = "EKS OIDC issuer URL without https:// — from module.eks.oidc_provider_url. Used as the condition key."
+variable "cluster_arn" {
+  description = "Cluster ARN required in Pod Identity session tags."
   type        = string
 }
 
